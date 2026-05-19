@@ -5,32 +5,44 @@ Output docs/demo.gif
 
 Set Theme "Catppuccin Mocha"
 Set FontSize 14
-Set Width 1100
-Set Height 640
-Set TypingSpeed 35ms
+Set Width 1200
+Set Height 700
+Set TypingSpeed 40ms
 Set PlaybackSpeed 1.0
 
-# Open the TUI
+# ── boot the TUI ───────────────────────────────────────────────────────
 Type "trove"
 Enter
-Sleep 1500ms
+Sleep 1800ms
 
-# Browse projects
-Type "j"  Sleep 400ms
-Type "j"  Sleep 400ms
-Type "k"  Sleep 400ms
+# ── browse projects ────────────────────────────────────────────────────
+# slide down through the list so the cursor + dirty-tree dots are visible
+Type "j"   Sleep 350ms
+Type "j"   Sleep 350ms
+Type "j"   Sleep 350ms
+Type "k"   Sleep 600ms
 
-# Focus the session list, scan
-Type "l"  Sleep 700ms
-Type "j"  Sleep 400ms
-Type "j"  Sleep 400ms
-Type "k"  Sleep 400ms
+# ── jump into the session list — the headline feature ──────────────────
+Type "l"   Sleep 1200ms
+Type "j"   Sleep 450ms
+Type "j"   Sleep 450ms
+Type "j"   Sleep 450ms
+Type "k"   Sleep 600ms
 
-# Back to projects, peek at a different one
-Type "h"  Sleep 400ms
-Type "j"  Sleep 400ms
-Sleep 1500ms
+# ── back to projects, peek at a different one ──────────────────────────
+Type "h"   Sleep 500ms
+Type "j"   Sleep 400ms
+Type "l"   Sleep 900ms
+Sleep 900ms
 
-# Exit
+# ── show the new-project prompt, then bail out ─────────────────────────
+Type "h"   Sleep 400ms
+Type "n"   Sleep 1100ms
+Type "demo-project"  Sleep 900ms
+Escape     Sleep 700ms
+
+# ── one final scan, then exit cleanly ──────────────────────────────────
+Type "G"   Sleep 700ms
+Type "g"   Sleep 700ms
 Escape
-Sleep 800ms
+Sleep 1000ms

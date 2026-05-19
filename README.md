@@ -46,13 +46,18 @@ moment of soul-searching.
 
 ## 🚀 install
 
-`trove` is a single Python file. Drop it on your `PATH`:
+One-liner — no clone, no sudo:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Shadorain/trove/main/trove \
+  | install -Dm 755 /dev/stdin ~/.local/bin/trove
+```
+
+…or, the boring way:
 
 ```sh
 git clone https://github.com/Shadorain/trove.git
 sudo install -m 755 trove/trove /usr/local/bin/trove
-# or, no sudo:
-install -Dm 755 trove/trove ~/.local/bin/trove
 ```
 
 Requires Python 3.10+. Optional friends: `git`, `zellij`, `claude`.
