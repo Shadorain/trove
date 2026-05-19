@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.DS_Store
+
+# vhs output — keep the .tape, ignore the generated artifacts
+docs/demo.gif
+docs/demo.mp4
+docs/demo.webm
