@@ -1,27 +1,50 @@
-# trove
-
-A browseable hoard of your projects and Claude Code sessions — a small,
-fast curses TUI in one Python file. Pick a project, scan its previous
-Claude sessions, and resume the one you want — in place, in a new tab,
-or in a split.
+<h1 align="center">◆ trove</h1>
 
 <p align="center">
-  <img src="docs/demo.gif" alt="trove demo" width="720">
+  <em>a browseable hoard of your projects and Claude Code sessions</em><br>
+  <sub>one Python file · zero dependencies · ESC to nope-out</sub>
 </p>
 
-## What it does
+<p align="center">
+  <img src="https://img.shields.io/badge/python-3.10+-blue?logo=python&logoColor=white" alt="python 3.10+">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT licensed">
+  <img src="https://img.shields.io/badge/stdlib_only-curses-pink" alt="stdlib only">
+  <img src="https://img.shields.io/badge/zellij-friendly-orange" alt="zellij friendly">
+</p>
 
-- Lists everything in `~/projects/` (configurable).
-- Per project: git branch + dirty/clean, last-modified, an optional notes
-  blurb from `<project>/.claude/notes.md`, and a list of Claude Code
-  sessions with the *first real prompt* of each shown as the title.
-- Pick a session → resume it. Pick a project → resume its latest session.
-- New tab (`t`) or split (`v`/`s`) sends `claude --resume <id>` directly
-  to a fresh zellij pane.
-- Spell out shell-only operations too: `trove ls`, `trove new <name>`,
-  `trove open <name>` (prints the cd+resume snippet).
+<p align="center">
+  <img src="docs/demo.gif" alt="trove demo" width="780">
+</p>
 
-## Install
+---
+
+## ✨ what is this
+
+You have a folder full of projects. Each project has a pile of past Claude
+Code sessions, each one a JSONL transcript with a UUID for a name. "Resume
+where I left off on the homelab thing" should not require `ls -la` and a
+moment of soul-searching.
+
+**trove** is a small curses TUI that:
+
+- 📚 lists `~/projects/*` with their git status and last-touched time
+- 💬 reads every Claude session for the selected project and shows its
+  *first real prompt* as the title — so "fix the proj-tui script…"
+  beats `a7d39d63-9456`
+- ⚡ resumes a session in place, or in a fresh zellij tab / split, with
+  a single keypress
+
+## 🎯 features
+
+| | |
+|---|---|
+| 🔎 **scan, don't guess** | session titles from the JSONL transcript, with `summary` lines preferred |
+| 🪟 **zellij native** | `t`/`v`/`s` open new tab / vertical / horizontal split — claude starts directly, no shell in between |
+| 🌱 **gentle on Claude** | reads only the first ~200 lines of each session, caches titles by mtime at `~/.cache/trove/titles.json` |
+| 🧹 **clean exits** | ESC always drops you back to a normal shell at the current cwd |
+| 🪶 **no deps** | one Python file, stdlib only (`curses`, `json`, `subprocess`) |
+
+## 🚀 install
 
 `trove` is a single Python file. Drop it on your `PATH`:
 
@@ -32,38 +55,36 @@ sudo install -m 755 trove/trove /usr/local/bin/trove
 install -Dm 755 trove/trove ~/.local/bin/trove
 ```
 
-Requires Python 3.10+ (stdlib only — `curses`, `json`, `subprocess`).
-Optional integrations: `git`, `zellij`, `claude`.
+Requires Python 3.10+. Optional friends: `git`, `zellij`, `claude`.
 
-## Use
+## 🕹️ use
 
 ```sh
-trove                 # open the TUI
-trove ls              # list project names
-trove new myproj      # scaffold ~/projects/myproj/.claude/
-trove open myproj     # print "cd … && claude --resume …" (for eval'ing)
+trove                 # 🪟  open the TUI
+trove ls              # 📝  list project names
+trove new myproj      # 🌱  scaffold ~/projects/myproj/.claude/
+trove open myproj     # 🪄  print "cd … && claude --resume …"
 ```
 
 ### TUI keys
 
-| Key       | Action                                                 |
-| --------- | ------------------------------------------------------ |
-| `j/k/l/h` | navigate (`l` → sessions list, `h` → back)             |
-| `↵` / `r` | open project / resume the selected session             |
-| `t`       | open in a new zellij tab                               |
-| `v` / `s` | open in a vertical / horizontal split                  |
-| `n`       | create a new project                                   |
-| `N`       | edit the project's `.claude/notes.md`                  |
-| `d` / `a` | delete / archive (with `y/n` confirmation)             |
-| `g` / `G` | jump to top / bottom of the focused list               |
-| `q` / `ESC` | back out of sessions; from projects, exit to shell   |
+| key | what it does |
+|-----|--------------|
+| `j` `k` `l` `h` | navigate · `l` jumps to the session list · `h` jumps back |
+| `↵` / `r` | open project · or resume the selected session |
+| `t` | 🪟 new zellij tab |
+| `v` / `s` | 🗂️ vertical / horizontal split |
+| `n` | ✨ create a new project |
+| `N` | 📝 edit the project's `.claude/notes.md` |
+| `d` / `a` | 🗑️ delete · 📦 archive (with `y/n` confirm) |
+| `g` / `G` | jump to top · bottom of the focused list |
+| `q` / `ESC` | back out of sessions · then exit to shell |
 
-## Shell integration
+## 🐚 shell integration
 
 `trove` writes a shell command (`cd … && claude --resume …`) to a temp
 file on exit instead of `cd`-ing itself, so your shell needs a tiny
-wrapper that eval's that file. Here's a zsh function (works the same in
-bash with minor tweaks):
+wrapper that eval's it. Here's a zsh function:
 
 ```zsh
 trove() {
@@ -86,11 +107,10 @@ trove() {
 }
 ```
 
-### Auto-launch in every fresh zellij pane
+### 🪟 auto-launch in every fresh zellij pane
 
-If you live in zellij, you can have every new pane open trove (with `ESC`
-as the escape hatch back to a plain shell). Add this to the end of your
-`.zshrc`:
+If you live in zellij, you can make every new pane open trove. ESC is
+the escape hatch back to a plain shell:
 
 ```zsh
 if [[ -o interactive && -n "$ZELLIJ" && -z "$TROVE_BOOTSTRAPPED" ]]; then
@@ -99,44 +119,61 @@ if [[ -o interactive && -n "$ZELLIJ" && -z "$TROVE_BOOTSTRAPPED" ]]; then
 fi
 ```
 
-A more complete example is in [`examples/zellij-bootstrap.zsh`](examples/zellij-bootstrap.zsh).
+A complete example is in [`examples/zellij-bootstrap.zsh`](examples/zellij-bootstrap.zsh).
 
-## Configuration
+## ⚙️ configuration
 
-| Variable               | Purpose                                            | Default        |
-| ---------------------- | -------------------------------------------------- | -------------- |
-| `TROVE_PROJECTS_DIR`   | Where projects live                                | `~/projects`   |
-| `TROVE_ZELLIJ_LAYOUT`  | Zellij layout file used for `t` (new tab)          | *(none)*       |
-| `EDITOR`               | Used by `N` (edit notes)                           | `vim`          |
+| variable | purpose | default |
+|---|---|---|
+| `TROVE_PROJECTS_DIR` | where projects live | `~/projects` |
+| `TROVE_ZELLIJ_LAYOUT` | zellij layout file for `t` (new tab) | *(none)* |
+| `EDITOR` | used by `N` (edit notes) | `vim` |
 
 Session titles are cached at `~/.cache/trove/titles.json` and invalidated
-by the JSONL's `mtime`, so opening trove is fast even with hundreds of
-sessions.
+by the JSONL's `mtime`, so trove stays snappy even when you've got
+hundreds of sessions.
 
-## How session titles are derived
+## 🤔 how the titles work
 
-Claude Code stores each session as a JSONL transcript at
+Claude Code stores each session as a JSONL at
 `~/.claude/projects/<encoded-cwd>/<uuid>.jsonl`. trove reads the first
-hundred-ish lines of each file, skips meta entries (system reminders,
-slash-command stubs, tool stdout, file snapshots) and shows the first
-real user prompt as the title — or the `summary` line if Claude wrote
-one.
+hundred-ish lines, **skips** the noise…
 
-If the only thing you said was `ls`, the title falls back to
-`session <id>`.
+- `<system-reminder>` blocks
+- `<command-name>`, `<command-message>`, `<command-args>` (slash command stubs)
+- `<bash-input>`, `<bash-stdout>`, `<bash-stderr>` (tool output)
+- `Caveat: …` wrappers
+- `{}` empty bodies
+- `file-history-snapshot` and `attachment` entries
 
-## Recording the demo gif
+…and shows the first *real* user prompt — or the `summary` line if
+Claude wrote one. If your first prompt was just `ls`, the title falls
+back to `session <id>`. Sorry, can't help you there.
 
-The demo at the top is recorded with [vhs](https://github.com/charmbracelet/vhs):
+## 🎬 recording the demo gif
+
+The demo at the top is recorded with
+[vhs](https://github.com/charmbracelet/vhs):
 
 ```sh
-# install vhs first (https://github.com/charmbracelet/vhs#installation)
 vhs docs/demo.tape          # writes docs/demo.gif
 ```
 
-The tape file lives at [`docs/demo.tape`](docs/demo.tape) — tweak it for
-your terminal size / theme.
+The tape lives at [`docs/demo.tape`](docs/demo.tape) — tweak the
+`Width` / `Height` / `Theme` for your terminal. The `.gif` is
+gitignored, so commit the `.tape` and let viewers regenerate if they
+want.
 
-## License
+## 🪵 trivia
 
-MIT — see [LICENSE](LICENSE).
+- The brand glyph is `◆`. The accent color is pink (256-term `211`).
+  Fight me about it.
+- The latest session gets a `●` dot; older ones get a humble `·`.
+- Dirty git working tree gets a yellow `●` next to the project name in
+  the list — you'll know.
+- The thing was originally called `proj-tui`. We renamed.
+
+## 📜 license
+
+MIT — see [LICENSE](LICENSE). Do whatever you want, just don't sue me
+when your `.archive/` gets a little too archived.
