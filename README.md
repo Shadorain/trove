@@ -38,7 +38,7 @@ moment of soul-searching.
 
 | | |
 |---|---|
-| 🔎 **scan, don't guess** | session titles from the JSONL transcript, with `summary` lines preferred |
+| 🔎 **scan**              | session titles from the JSONL transcript, with `summary` lines preferred |
 | 🪟 **zellij native** | `t`/`v`/`s` open new tab / vertical / horizontal split — claude starts directly, no shell in between |
 | 🌱 **gentle on Claude** | reads only the first ~200 lines of each session, caches titles by mtime at `~/.cache/trove/titles.json` |
 | 🧹 **clean exits** | ESC always drops you back to a normal shell at the current cwd |
@@ -46,14 +46,14 @@ moment of soul-searching.
 
 ## 🚀 install
 
-One-liner — no clone, no sudo:
+One-liner:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Shadorain/trove/main/trove \
   | install -Dm 755 /dev/stdin ~/.local/bin/trove
 ```
 
-…or, the boring way:
+…or, the old way:
 
 ```sh
 git clone https://github.com/Shadorain/trove.git
@@ -138,47 +138,13 @@ Session titles are cached at `~/.cache/trove/titles.json` and invalidated
 by the JSONL's `mtime`, so trove stays snappy even when you've got
 hundreds of sessions.
 
-## 🤔 how the titles work
-
-Claude Code stores each session as a JSONL at
-`~/.claude/projects/<encoded-cwd>/<uuid>.jsonl`. trove reads the first
-hundred-ish lines, **skips** the noise…
-
-- `<system-reminder>` blocks
-- `<command-name>`, `<command-message>`, `<command-args>` (slash command stubs)
-- `<bash-input>`, `<bash-stdout>`, `<bash-stderr>` (tool output)
-- `Caveat: …` wrappers
-- `{}` empty bodies
-- `file-history-snapshot` and `attachment` entries
-
-…and shows the first *real* user prompt — or the `summary` line if
-Claude wrote one. If your first prompt was just `ls`, the title falls
-back to `session <id>`. Sorry, can't help you there.
-
-## 🎬 recording the demo gif
-
-The demo at the top is recorded with
-[vhs](https://github.com/charmbracelet/vhs):
-
-```sh
-vhs docs/demo.tape          # writes docs/demo.gif
-```
-
-The tape lives at [`docs/demo.tape`](docs/demo.tape) — tweak the
-`Width` / `Height` / `Theme` for your terminal. The `.gif` is
-gitignored, so commit the `.tape` and let viewers regenerate if they
-want.
-
 ## 🪵 trivia
 
-- The brand glyph is `◆`. The accent color is pink (256-term `211`).
-  Fight me about it.
 - The latest session gets a `●` dot; older ones get a humble `·`.
 - Dirty git working tree gets a yellow `●` next to the project name in
   the list — you'll know.
-- The thing was originally called `proj-tui`. We renamed.
+- The project was originally called `proj-tui`. We renamed.
 
 ## 📜 license
 
-MIT — see [LICENSE](LICENSE). Do whatever you want, just don't sue me
-when your `.archive/` gets a little too archived.
+MIT — see [LICENSE](LICENSE).
