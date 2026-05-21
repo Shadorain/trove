@@ -53,6 +53,8 @@ if [ -z "$TAG" ]; then
 fi
 
 DOWNLOAD_URL="https://github.com/$REPO/releases/download/$TAG/trove-$TARGET"
+# If platform-named binary missing, try plain "trove" (Linux x86_64 fallback)
+# Proper multi-target builds are produced by .github/workflows/release.yml
 
 echo "Downloading trove $TAG for $OS ($ARCH) from $DOWNLOAD_URL"
 

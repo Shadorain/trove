@@ -1,6 +1,9 @@
 pub mod config;
+pub mod config_file;
+pub mod provider;
 pub mod models;
 pub mod data;
+pub mod multiplexer;
 pub mod app;
 pub mod ui;
 
@@ -19,10 +22,11 @@ use crossterm::{
 
 use crate::config::*;
 use crate::models::Focus;
+use crate::provider::Provider;
 use crate::app::App;
 use crate::data::*;
 
-// ── CLI & Main ────────────────────────────────────────────────────────────────
+// ── CLI ───────────────────────────────────────────────────────────────────────
 
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
@@ -41,6 +45,8 @@ enum Commands {
     Open { name: String },
 }
 
+// ── TUI ───────────────────────────────────────────────────────────────────────
+
 fn run_tui(action_file: Option<std::path::PathBuf>) -> Result<()> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
@@ -56,139 +62,184 @@ fn run_tui(action_file: Option<std::path::PathBuf>) -> Result<()> {
 
         if event::poll(Duration::from_millis(100))? {
             if let Event::Key(key) = event::read()? {
-                if key.kind == KeyEventKind::Press {
-                    if let Some(ref mut name) = app.input {
+                if key.kind != KeyEventKind::Press { continue; }
+
+                // ── Filter input mode ─────────────────────────────────────────
+                if app.filter_mode {
+                    if let Some(ref mut f) = app.filter {
                         match key.code {
-                            KeyCode::Enter => {
-                                let name = name.trim().to_string();
-                                if !name.is_empty() {
-                                    let path = PROJ_DIR.join(&name);
-                                    fs::create_dir_all(path.join(".claude"))?;
-                                    app.message = Some(format!("Created {}", name));
-                                    app.refresh_projects();
-                                    if let Some(pos) = app.projects.iter().position(|p| p.name == name) {
-                                        app.project_index = pos;
-                                    }
-                                }
-                                app.input = None;
-                            }
                             KeyCode::Esc => {
-                                app.input = None;
+                                app.filter = None;
+                                app.filter_mode = false;
+                                app.project_index = 0;
                             }
-                            KeyCode::Backspace => {
-                                name.pop();
+                            KeyCode::Enter => { app.filter_mode = false; }
+                            KeyCode::Backspace => { f.pop(); app.project_index = 0; }
+                            KeyCode::Char(c) => { f.push(c); app.project_index = 0; }
+                            _ => {}
+                        }
+                    }
+                    continue;
+                }
+
+                // ── New project input mode ────────────────────────────────────
+                if let Some(ref mut name) = app.input {
+                    match key.code {
+                        KeyCode::Enter => {
+                            let name = name.trim().to_string();
+                            if !name.is_empty() {
+                                let path = PROJ_DIR.join(&name);
+                                fs::create_dir_all(path.join(".trove"))?;
+                                app.message = Some(format!("Created {}", name));
+                                app.refresh_projects();
+                                if let Some(pos) = app.visible_projects().iter().position(|p| p.name == name) {
+                                    app.project_index = pos;
+                                }
                             }
-                            KeyCode::Char(c) => {
-                                name.push(c);
+                            app.input = None;
+                        }
+                        KeyCode::Esc      => { app.input = None; }
+                        KeyCode::Backspace => { name.pop(); }
+                        KeyCode::Char(c)  => { name.push(c); }
+                        _ => {}
+                    }
+                    continue;
+                }
+
+                // ── Confirmation dialog ───────────────────────────────────────
+                if let Some((action, name)) = app.confirm.take() {
+                    if key.code == KeyCode::Char('y') || key.code == KeyCode::Char('Y') {
+                        let path = PROJ_DIR.join(&name);
+                        match action.as_str() {
+                            "delete" => {
+                                fs::remove_dir_all(path)?;
+                                app.message = Some(format!("Deleted {}", name));
+                            }
+                            "archive" => {
+                                if !ARCHIVE_DIR.exists() { fs::create_dir_all(&*ARCHIVE_DIR)?; }
+                                fs::rename(&path, ARCHIVE_DIR.join(&name))?;
+                                app.message = Some(format!("Archived {}", name));
                             }
                             _ => {}
                         }
-                        continue;
+                        app.refresh_projects();
+                    } else {
+                        app.message = None;
                     }
+                    continue;
+                }
 
-                    if let Some((action, name)) = app.confirm.take() {
-                        if key.code == KeyCode::Char('y') || key.code == KeyCode::Char('Y') {
-                            let path = PROJ_DIR.join(&name);
-                            match action.as_str() {
-                                "delete" => {
-                                    fs::remove_dir_all(path)?;
-                                    app.message = Some(format!("Deleted {}", name));
-                                }
-                                "archive" => {
-                                    if !ARCHIVE_DIR.exists() {
-                                        fs::create_dir_all(&*ARCHIVE_DIR)?;
-                                    }
-                                    fs::rename(&path, ARCHIVE_DIR.join(&name))?;
-                                    app.message = Some(format!("Archived {}", name));
-                                }
-                                _ => {}
-                            }
-                            app.refresh_projects();
+                app.message = None;
+
+                // ── Normal keybindings ────────────────────────────────────────
+                match key.code {
+                    KeyCode::Char('q') | KeyCode::Esc => {
+                        if app.filter.is_some() {
+                            app.filter = None;
+                            app.filter_mode = false;
+                            app.project_index = 0;
+                        } else if app.focus == Focus::Sessions {
+                            app.focus = Focus::Projects;
                         } else {
-                            app.message = None;
+                            break;
                         }
-                        continue;
                     }
 
-                    app.message = None;
+                    // Navigation
+                    KeyCode::Char('j') | KeyCode::Down  => app.next(),
+                    KeyCode::Char('k') | KeyCode::Up    => app.previous(),
+                    KeyCode::Char('l') | KeyCode::Right => app.right(),
+                    KeyCode::Char('h') | KeyCode::Left  => app.left(),
+                    KeyCode::Char('g') => app.jump_top(),
+                    KeyCode::Char('G') => app.jump_bottom(),
 
-                    match key.code {
-                        KeyCode::Char('q') | KeyCode::Esc => {
-                            if app.focus == Focus::Sessions {
-                                app.focus = Focus::Projects;
+                    // Sort cycle
+                    KeyCode::Char('o') => app.cycle_sort(),
+
+                    // Provider cycle (Shift-TAB)
+                    KeyCode::BackTab => app.cycle_provider(),
+
+                    // Filter
+                    KeyCode::Char('/') => {
+                        app.filter = Some(String::new());
+                        app.filter_mode = true;
+                        app.project_index = 0;
+                    }
+
+                    // Open / Resume
+                    KeyCode::Enter | KeyCode::Char('r') => {
+                        if let Some(p) = app.current_project() {
+                            let cmd = if app.focus == Focus::Sessions {
+                                if let Some(s) = app.current_session() {
+                                    format!("cd '{}' && {}", p.path.display(), s.provider.resume_cmd(&s.id))
+                                } else {
+                                    format!("cd '{}' && {}", p.path.display(), p.resume_cmd())
+                                }
                             } else {
-                                break;
+                                format!("cd '{}' && {}", p.path.display(), p.resume_cmd())
+                            };
+                            if let Some(ref path) = action_file {
+                                fs::write(path, cmd)?;
+                            } else {
+                                println!("{}", cmd);
                             }
+                            break;
                         }
-                        KeyCode::Char('j') | KeyCode::Down => app.next(),
-                        KeyCode::Char('k') | KeyCode::Up => app.previous(),
-                        KeyCode::Char('l') | KeyCode::Right => app.right(),
-                        KeyCode::Char('h') | KeyCode::Left => app.left(),
-                        KeyCode::Enter | KeyCode::Char('r') => {
-                            if let Some(p) = app.current_project() {
-                                let cmd = if app.focus == Focus::Sessions {
-                                    if let Some(s) = app.current_session() {
-                                        format!("cd '{}' && claude --resume '{}'", p.path.display(), s.id)
-                                    } else {
-                                        resume_cmd_for(&p.path)
-                                    }
-                                } else {
-                                    format!("cd '{}' && {}", p.path.display(), resume_cmd_for(&p.path))
-                                };
-                                if let Some(ref path) = action_file {
-                                    fs::write(path, cmd)?;
-                                } else {
-                                    println!("{}", cmd);
-                                }
-                                break;
-                            }
-                        }
-                        KeyCode::Char('t') => { app.open_in_zellij("tab")?; }
-                        KeyCode::Char('v') => { app.open_in_zellij("right")?; }
-                        KeyCode::Char('s') => { app.open_in_zellij("down")?; }
-                        KeyCode::Char('p') => {
-                            app.input = Some(String::new());
-                        }
-                        KeyCode::Char('n') => {
-                            if let Some(p) = app.current_project() {
-                                let cmd = format!("cd '{}' && claude", p.path.display());
-                                if let Some(ref path) = action_file {
-                                    fs::write(path, cmd)?;
-                                } else {
-                                    println!("{}", cmd);
-                                }
-                                break;
-                            }
-                        }
-                        KeyCode::Char('N') => {
-                            if let Some(p) = app.current_project() {
-                                let notes_file = p.path.join(".claude").join("notes.md");
-                                fs::create_dir_all(notes_file.parent().unwrap())?;
-                                let editor = std::env::var("EDITOR").unwrap_or_else(|_| "vim".to_string());
-                                
-                                disable_raw_mode()?;
-                                execute!(io::stdout(), LeaveAlternateScreen)?;
-                                
-                                std::process::Command::new(editor).arg(notes_file).status()?;
-                                
-                                enable_raw_mode()?;
-                                execute!(io::stdout(), EnterAlternateScreen)?;
-                                terminal.clear()?;
-                                app.refresh_projects();
-                            }
-                        }
-                        KeyCode::Char('d') => {
-                            if let Some(p) = app.current_project() {
-                                app.confirm = Some(("delete".to_string(), p.name.clone()));
-                            }
-                        }
-                        KeyCode::Char('a') => {
-                            if let Some(p) = app.current_project() {
-                                app.confirm = Some(("archive".to_string(), p.name.clone()));
-                            }
-                        }
-                        _ => {}
                     }
+
+                    // Multiplexer open
+                    KeyCode::Char('t') => { app.open_in_multiplexer("tab")?; }
+                    KeyCode::Char('v') => { app.open_in_multiplexer("right")?; }
+                    KeyCode::Char('s') => { app.open_in_multiplexer("down")?; }
+
+                    // New project
+                    KeyCode::Char('p') => { app.input = Some(String::new()); }
+
+                    // New session (uses active_provider)
+                    KeyCode::Char('n') => {
+                        if let Some(p) = app.current_project() {
+                            let prov = app.active_provider.clone().unwrap_or(Provider::Claude);
+                            let cmd = format!("cd '{}' && {}", p.path.display(), prov.new_cmd());
+                            if let Some(ref path) = action_file {
+                                fs::write(path, cmd)?;
+                            } else {
+                                println!("{}", cmd);
+                            }
+                            break;
+                        }
+                    }
+
+                    // Edit notes
+                    KeyCode::Char('N') => {
+                        if let Some(p) = app.current_project() {
+                            let notes_dir = p.path.join(".trove");
+                            let notes_file = notes_dir.join("notes.md");
+                            fs::create_dir_all(&notes_dir)?;
+                            let editor = std::env::var("EDITOR").unwrap_or_else(|_| "vim".into());
+
+                            disable_raw_mode()?;
+                            execute!(io::stdout(), LeaveAlternateScreen)?;
+                            std::process::Command::new(editor).arg(&notes_file).status()?;
+                            enable_raw_mode()?;
+                            execute!(io::stdout(), EnterAlternateScreen)?;
+                            terminal.clear()?;
+                            app.refresh_projects();
+                        }
+                    }
+
+                    // Delete / Archive
+                    KeyCode::Char('d') => {
+                        if let Some(p) = app.current_project() {
+                            app.confirm = Some(("delete".into(), p.name.clone()));
+                        }
+                    }
+                    KeyCode::Char('a') => {
+                        if let Some(p) = app.current_project() {
+                            app.confirm = Some(("archive".into(), p.name.clone()));
+                        }
+                    }
+
+                    _ => {}
                 }
             }
         }
@@ -200,23 +251,22 @@ fn run_tui(action_file: Option<std::path::PathBuf>) -> Result<()> {
     Ok(())
 }
 
+// ── Entry point ───────────────────────────────────────────────────────────────
+
 fn main() -> Result<()> {
     let args = Args::try_parse();
-    
     let (command, action_file) = match args {
         Ok(a) => (a.command, Some(a.action_file)),
-        Err(_) => (None, None), // Fallback for no args or just trove
+        Err(_) => (None, None),
     };
 
     match command {
         Some(Commands::Ls) => {
-            for p in list_projects() {
-                println!("{}", p);
-            }
+            for p in list_projects() { println!("{}", p); }
         }
         Some(Commands::New { name }) => {
             let path = PROJ_DIR.join(name);
-            fs::create_dir_all(path.join(".claude"))?;
+            fs::create_dir_all(path.join(".trove"))?;
             println!("Created {}", path.display());
         }
         Some(Commands::Open { name }) => {
@@ -227,10 +277,7 @@ fn main() -> Result<()> {
                 anyhow::bail!("No project: {}", path.display());
             }
         }
-        None => {
-            run_tui(action_file)?;
-        }
+        None => run_tui(action_file)?,
     }
-
     Ok(())
 }
