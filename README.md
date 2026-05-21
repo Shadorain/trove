@@ -143,7 +143,12 @@ hundreds of sessions.
 - The latest session gets a `●` dot; older ones get a humble `·`.
 - Dirty git working tree gets a yellow `●` next to the project name in
   the list — you'll know.
-- The project was originally called `proj-tui`. We renamed.
+- The project was originally called `proj-tui` and was a Python script. It has been refactored into Rust for improved performance and maintainability.
+
+## 📜 license
+
+MIT — see [LICENSE](LICENSE).
+.
 
 ## 📜 license
 
