@@ -7,6 +7,7 @@ use crate::config::ZELLIJ_LAYOUT_ENV;
 #[serde(rename_all = "lowercase")]
 pub enum MultiplexerKind {
     Auto,
+    Herdr,
     Zellij,
     Tmux,
     None,
@@ -26,7 +27,8 @@ impl Multiplexer {
     pub fn from_config(kind: MultiplexerKind, layout: String) -> Self {
         let kind = match kind {
             MultiplexerKind::Auto => {
-                if env::var("ZELLIJ").is_ok() { MultiplexerKind::Zellij }
+                if env::var("HERDR_ENV").is_ok() { MultiplexerKind::Herdr }
+                else if env::var("ZELLIJ").is_ok() { MultiplexerKind::Zellij }
                 else if env::var("TMUX").is_ok() { MultiplexerKind::Tmux }
                 else { MultiplexerKind::None }
             }
@@ -38,6 +40,7 @@ impl Multiplexer {
 
     pub fn is_available(&self) -> bool {
         match self.kind {
+            MultiplexerKind::Herdr  => env::var("HERDR_ENV").is_ok(),
             MultiplexerKind::Zellij => env::var("ZELLIJ").is_ok(),
             MultiplexerKind::Tmux   => env::var("TMUX").is_ok(),
             MultiplexerKind::None | MultiplexerKind::Auto => false,
@@ -54,6 +57,7 @@ impl Multiplexer {
     ) -> anyhow::Result<Option<String>> {
         if !self.is_available() {
             let msg = match self.kind {
+                MultiplexerKind::Herdr  => "Not in Herdr",
                 MultiplexerKind::Zellij => "Not in Zellij",
                 MultiplexerKind::Tmux   => "Not in Tmux",
                 MultiplexerKind::None | MultiplexerKind::Auto => "No multiplexer configured",
@@ -61,10 +65,28 @@ impl Multiplexer {
             return Ok(Some(msg.to_string()));
         }
         match self.kind {
+            MultiplexerKind::Herdr  => self.open_herdr(project_name, project_path, where_to, run_cmd),
             MultiplexerKind::Zellij => self.open_zellij(project_name, project_path, where_to, run_cmd),
             MultiplexerKind::Tmux   => self.open_tmux(project_name, project_path, where_to, run_cmd),
             MultiplexerKind::None | MultiplexerKind::Auto => Ok(Some("No multiplexer configured".into())),
         }
+    }
+
+    fn open_herdr(&self, name: &str, path: &Path, where_to: &str, run_cmd: &[String]) -> anyhow::Result<Option<String>> {
+        let mut cmd = Command::new("herdr");
+        cmd.arg("agent").arg("start").arg(name);
+        cmd.arg("--cwd").arg(path);
+        cmd.arg("--focus");
+        match where_to {
+            "right" => { cmd.arg("--split").arg("right"); }
+            "down"  => { cmd.arg("--split").arg("down"); }
+            _       => {} // "tab": no --split, herdr agent start opens in new tab context
+        }
+        if !run_cmd.is_empty() {
+            cmd.arg("--").args(run_cmd);
+        }
+        cmd.spawn()?.wait()?;
+        Ok(Some(format!("Opened in herdr {}", where_to)))
     }
 
     fn open_zellij(&self, name: &str, path: &Path, where_to: &str, run_cmd: &[String]) -> anyhow::Result<Option<String>> {

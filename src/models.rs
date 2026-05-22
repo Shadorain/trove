@@ -23,7 +23,7 @@ impl Project {
         let notes = read_notes(&path);
         let sessions = find_sessions(&path)
             .into_iter()
-            .map(|(mtime, id, title, path, provider)| Session { mtime, id, title, provider, _path: path })
+            .map(|(mtime, id, title, file, provider)| Session { mtime, id, title, provider, file })
             .collect();
         Project { name, path, branch, dirty, mtime, notes, sessions }
     }
@@ -44,7 +44,7 @@ pub struct Session {
     pub id: String,
     pub title: String,
     pub provider: Provider,
-    pub _path: PathBuf,
+    pub file: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq)]

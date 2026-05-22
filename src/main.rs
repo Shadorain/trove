@@ -22,7 +22,6 @@ use crossterm::{
 
 use crate::config::*;
 use crate::models::Focus;
-use crate::provider::Provider;
 use crate::app::App;
 use crate::data::*;
 
@@ -124,20 +123,26 @@ fn run_tui(action_file: Option<std::path::PathBuf>) -> Result<()> {
                                 app.refresh_projects();
                             }
                             "delete-session" => {
-                                if let Some(argv) = Provider::Claude.session_delete_argv(&name) {
-                                    let ok = std::process::Command::new(&argv[0]).args(&argv[1..]).status().map(|s| s.success()).unwrap_or(false);
-                                    app.message = Some(if ok { "Session deleted.".into() } else { "Delete failed.".into() });
-                                    app.refresh_projects();
-                                    app.focus = crate::models::Focus::Projects;
+                                let file = std::path::Path::new(&name);
+                                match fs::remove_file(file) {
+                                    Ok(_) => app.message = Some("Session deleted.".into()),
+                                    Err(e) => app.message = Some(format!("Delete failed: {}", e)),
                                 }
+                                app.refresh_projects();
+                                app.session_index = app.session_index.saturating_sub(1);
                             }
                             "archive-session" => {
-                                if let Some(argv) = Provider::Claude.session_archive_argv(&name) {
-                                    let ok = std::process::Command::new(&argv[0]).args(&argv[1..]).status().map(|s| s.success()).unwrap_or(false);
-                                    app.message = Some(if ok { "Session archived.".into() } else { "Archive failed.".into() });
-                                    app.refresh_projects();
-                                    app.focus = crate::models::Focus::Projects;
+                                let file = std::path::Path::new(&name);
+                                if let Some(fname) = file.file_name() {
+                                    let archive_dir = HOME.join(".trove").join("archived-sessions");
+                                    if !archive_dir.exists() { fs::create_dir_all(&archive_dir)?; }
+                                    match fs::rename(file, archive_dir.join(fname)) {
+                                        Ok(_) => app.message = Some("Session archived.".into()),
+                                        Err(e) => app.message = Some(format!("Archive failed: {}", e)),
+                                    }
                                 }
+                                app.refresh_projects();
+                                app.session_index = app.session_index.saturating_sub(1);
                             }
                             _ => {}
                         }
@@ -250,7 +255,7 @@ fn run_tui(action_file: Option<std::path::PathBuf>) -> Result<()> {
                         if app.focus == Focus::Sessions {
                             if let Some(s) = app.current_session() {
                                 if s.provider.can_manage_sessions() {
-                                    app.confirm = Some(("delete-session".into(), s.id.clone()));
+                                    app.confirm = Some(("delete-session".into(), s.file.to_string_lossy().into_owned()));
                                 }
                             }
                         } else if let Some(p) = app.current_project() {
@@ -261,7 +266,7 @@ fn run_tui(action_file: Option<std::path::PathBuf>) -> Result<()> {
                         if app.focus == Focus::Sessions {
                             if let Some(s) = app.current_session() {
                                 if s.provider.can_manage_sessions() {
-                                    app.confirm = Some(("archive-session".into(), s.id.clone()));
+                                    app.confirm = Some(("archive-session".into(), s.file.to_string_lossy().into_owned()));
                                 }
                             }
                         } else if let Some(p) = app.current_project() {
