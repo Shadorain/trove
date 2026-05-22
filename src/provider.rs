@@ -1,9 +1,14 @@
 /// AI CLI provider — drives session discovery, resume commands, and UI colors.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Provider {
     Claude,
     Gemini,
     Codex,
+}
+
+impl Default for Provider {
+    fn default() -> Self { Self::Claude }
 }
 
 impl Provider {
@@ -33,6 +38,24 @@ impl Provider {
             Self::Claude => vec!["claude".into(), "--resume".into(), id.to_string()],
             Self::Gemini => vec!["gemini".into()],
             Self::Codex  => vec!["codex".into(), "resume".into(), id.to_string()],
+        }
+    }
+
+    pub fn can_manage_sessions(&self) -> bool {
+        matches!(self, Self::Claude)
+    }
+
+    pub fn session_archive_argv(&self, id: &str) -> Option<Vec<String>> {
+        match self {
+            Self::Claude => Some(vec!["claude".into(), "session".into(), "archive".into(), id.to_string()]),
+            _ => None,
+        }
+    }
+
+    pub fn session_delete_argv(&self, id: &str) -> Option<Vec<String>> {
+        match self {
+            Self::Claude => Some(vec!["claude".into(), "session".into(), "delete".into(), id.to_string()]),
+            _ => None,
         }
     }
 }

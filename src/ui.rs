@@ -5,7 +5,8 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
-use crate::app::{App, SortMode};
+use crate::app::App;
+use crate::config_file::SortMode;
 use crate::models::Focus;
 use crate::provider::Provider;
 use crate::data::time_ago;
@@ -103,13 +104,10 @@ fn render_title(f: &mut Frame, x: u16, y: u16, w: u16, app: &App) {
         SortMode::Provider => spans.push(Span::styled(" [provider]", Style::default().fg(SUB))),
     }
 
-    {
-        let (label, col) = match &app.active_provider {
-            None      => ("All", GREY),
-            Some(p)   => (app.active_provider_label(), provider_color(p)),
-        };
-        spans.push(Span::styled(format!(" [{}]", label), Style::default().fg(col).add_modifier(Modifier::BOLD)));
-    }
+    spans.push(Span::styled(
+        format!(" [{}]", app.active_provider_label()),
+        Style::default().fg(provider_color(&app.active_provider)).add_modifier(Modifier::BOLD),
+    ));
 
     match (app.filter.as_deref(), app.filter_mode) {
         (Some(f), _) if !f.is_empty() => {
@@ -286,8 +284,13 @@ fn render_detail(f: &mut Frame, app: &App, area: Rect) {
 // ── Footer hints ──────────────────────────────────────────────────────────────
 
 fn render_hints(f: &mut Frame, x: u16, y: u16, w: u16, app: &App) {
+    let session_can_manage = app.focus == Focus::Sessions
+        && app.current_session().map_or(false, |s| s.provider.can_manage_sessions());
+
     let items: &[(&str, &str)] = if app.filter_mode {
         &[("type", "filter"), ("↵", "confirm"), ("ESC", "clear")]
+    } else if app.focus == Focus::Sessions && session_can_manage {
+        &[("j/k", "navigate"), ("↵/r", "resume"), ("t/v/s", "split"), ("d", "delete"), ("a", "archive"), ("q/ESC", "back")]
     } else if app.focus == Focus::Sessions {
         &[("j/k", "navigate"), ("↵/r", "resume"), ("t/v/s", "split"), ("q/ESC", "back")]
     } else {

@@ -1,6 +1,20 @@
 use serde::Deserialize;
 use std::fs;
 use crate::config::HOME;
+use crate::provider::Provider;
+use crate::multiplexer::MultiplexerKind;
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SortMode {
+    Activity,
+    Name,
+    Provider,
+}
+
+impl Default for SortMode {
+    fn default() -> Self { Self::Activity }
+}
 
 #[derive(Debug, Clone, Deserialize, Default)]
 pub struct TroveConfig {
@@ -29,22 +43,22 @@ fn default_enabled_providers() -> Vec<String> {
 #[derive(Debug, Clone, Deserialize, Default)]
 pub struct MultiplexerConfig {
     #[serde(rename = "type", default)]
-    pub kind: String,  // "zellij" | "tmux" | "none" | "" (auto-detect)
+    pub kind: MultiplexerKind,
     #[serde(default)]
     pub layout: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct UiConfig {
-    #[serde(default = "default_sort")]
-    pub sort: String,  // "activity" | "name" | "provider"
+    #[serde(default)]
+    pub sort: SortMode,
+    #[serde(default)]
+    pub default_provider: Provider,
 }
 
 impl Default for UiConfig {
-    fn default() -> Self { Self { sort: default_sort() } }
+    fn default() -> Self { Self { sort: SortMode::default(), default_provider: Provider::default() } }
 }
-
-fn default_sort() -> String { "activity".into() }
 
 pub fn load_config() -> TroveConfig {
     let path = HOME.join(".config").join("trove").join("config.toml");

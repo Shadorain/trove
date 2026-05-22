@@ -109,20 +109,38 @@ fn run_tui(action_file: Option<std::path::PathBuf>) -> Result<()> {
                 // ── Confirmation dialog ───────────────────────────────────────
                 if let Some((action, name)) = app.confirm.take() {
                     if key.code == KeyCode::Char('y') || key.code == KeyCode::Char('Y') {
-                        let path = PROJ_DIR.join(&name);
                         match action.as_str() {
                             "delete" => {
+                                let path = PROJ_DIR.join(&name);
                                 fs::remove_dir_all(path)?;
                                 app.message = Some(format!("Deleted {}", name));
+                                app.refresh_projects();
                             }
                             "archive" => {
+                                let path = PROJ_DIR.join(&name);
                                 if !ARCHIVE_DIR.exists() { fs::create_dir_all(&*ARCHIVE_DIR)?; }
                                 fs::rename(&path, ARCHIVE_DIR.join(&name))?;
                                 app.message = Some(format!("Archived {}", name));
+                                app.refresh_projects();
+                            }
+                            "delete-session" => {
+                                if let Some(argv) = Provider::Claude.session_delete_argv(&name) {
+                                    let ok = std::process::Command::new(&argv[0]).args(&argv[1..]).status().map(|s| s.success()).unwrap_or(false);
+                                    app.message = Some(if ok { "Session deleted.".into() } else { "Delete failed.".into() });
+                                    app.refresh_projects();
+                                    app.focus = crate::models::Focus::Projects;
+                                }
+                            }
+                            "archive-session" => {
+                                if let Some(argv) = Provider::Claude.session_archive_argv(&name) {
+                                    let ok = std::process::Command::new(&argv[0]).args(&argv[1..]).status().map(|s| s.success()).unwrap_or(false);
+                                    app.message = Some(if ok { "Session archived.".into() } else { "Archive failed.".into() });
+                                    app.refresh_projects();
+                                    app.focus = crate::models::Focus::Projects;
+                                }
                             }
                             _ => {}
                         }
-                        app.refresh_projects();
                     } else {
                         app.message = None;
                     }
@@ -198,7 +216,7 @@ fn run_tui(action_file: Option<std::path::PathBuf>) -> Result<()> {
                     // New session (uses active_provider)
                     KeyCode::Char('n') => {
                         if let Some(p) = app.current_project() {
-                            let prov = app.active_provider.clone().unwrap_or(Provider::Claude);
+                            let prov = app.active_provider.clone();
                             let cmd = format!("cd '{}' && {}", p.path.display(), prov.new_cmd());
                             if let Some(ref path) = action_file {
                                 fs::write(path, cmd)?;
@@ -227,14 +245,26 @@ fn run_tui(action_file: Option<std::path::PathBuf>) -> Result<()> {
                         }
                     }
 
-                    // Delete / Archive
+                    // Delete / Archive (project or session depending on focus)
                     KeyCode::Char('d') => {
-                        if let Some(p) = app.current_project() {
+                        if app.focus == Focus::Sessions {
+                            if let Some(s) = app.current_session() {
+                                if s.provider.can_manage_sessions() {
+                                    app.confirm = Some(("delete-session".into(), s.id.clone()));
+                                }
+                            }
+                        } else if let Some(p) = app.current_project() {
                             app.confirm = Some(("delete".into(), p.name.clone()));
                         }
                     }
                     KeyCode::Char('a') => {
-                        if let Some(p) = app.current_project() {
+                        if app.focus == Focus::Sessions {
+                            if let Some(s) = app.current_session() {
+                                if s.provider.can_manage_sessions() {
+                                    app.confirm = Some(("archive-session".into(), s.id.clone()));
+                                }
+                            }
+                        } else if let Some(p) = app.current_project() {
                             app.confirm = Some(("archive".into(), p.name.clone()));
                         }
                     }

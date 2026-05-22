@@ -1,16 +1,9 @@
 use std::path::Path;
-use crate::config_file::{TroveConfig, load_config};
+use crate::config_file::{TroveConfig, SortMode, load_config};
 use crate::models::{Project, Session, Focus};
 use crate::data::list_projects;
 use crate::provider::Provider;
 use crate::multiplexer::Multiplexer;
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum SortMode {
-    Activity,
-    Name,
-    Provider,
-}
 
 pub struct App {
     pub projects: Vec<Project>,
@@ -20,7 +13,7 @@ pub struct App {
     pub message: Option<String>,
     pub confirm: Option<(String, String)>,
     pub input: Option<String>,
-    pub active_provider: Option<Provider>,
+    pub active_provider: Provider,
     pub filter: Option<String>,
     pub filter_mode: bool,
     pub sort: SortMode,
@@ -31,12 +24,9 @@ pub struct App {
 impl App {
     pub fn new() -> Self {
         let config = load_config();
-        let sort = match config.ui.sort.as_str() {
-            "name"     => SortMode::Name,
-            "provider" => SortMode::Provider,
-            _          => SortMode::Activity,
-        };
-        let multiplexer = Multiplexer::from_config(&config.multiplexer.kind, config.multiplexer.layout.clone());
+        let sort = config.ui.sort.clone();
+        let active_provider = config.ui.default_provider.clone();
+        let multiplexer = Multiplexer::from_config(config.multiplexer.kind.clone(), config.multiplexer.layout.clone());
         let mut app = Self {
             projects: Vec::new(),
             project_index: 0,
@@ -45,7 +35,7 @@ impl App {
             message: None,
             confirm: None,
             input: None,
-            active_provider: None,
+            active_provider,
             filter: None,
             filter_mode: false,
             sort,
@@ -200,7 +190,6 @@ impl App {
     }
 
     /// Cycle active provider through enabled providers (Shift-TAB).
-    /// None = "All" (show all, default to Claude for new sessions).
     pub fn cycle_provider(&mut self) {
         let enabled = &self.config.providers.enabled;
         let providers: Vec<Provider> = [Provider::Claude, Provider::Gemini, Provider::Codex]
@@ -208,25 +197,18 @@ impl App {
             .filter(|p| enabled.contains(&p.name().to_string()))
             .collect();
 
-        self.active_provider = match &self.active_provider {
-            None => providers.first().cloned(),
-            Some(current) => {
-                providers.iter().position(|p| p == current)
-                    .and_then(|i| providers.get(i + 1))
-                    .cloned()
-                // falls back to None when past last provider
-            }
-        };
+        if providers.is_empty() { return; }
+        let next = providers.iter().position(|p| p == &self.active_provider)
+            .map(|i| (i + 1) % providers.len())
+            .unwrap_or(0);
+        self.active_provider = providers[next].clone();
     }
 
     pub fn active_provider_label(&self) -> &str {
-        match &self.active_provider {
-            None => "All",
-            Some(p) => match p {
-                Provider::Claude => "Claude",
-                Provider::Gemini => "Gemini",
-                Provider::Codex  => "Codex",
-            },
+        match self.active_provider {
+            Provider::Claude => "Claude",
+            Provider::Gemini => "Gemini",
+            Provider::Codex  => "Codex",
         }
     }
 
@@ -244,8 +226,7 @@ impl App {
         let run_cmd: Vec<String> = if let Some((sid, prov)) = session_info {
             prov.resume_argv(&sid)
         } else {
-            let prov = self.active_provider.clone().unwrap_or(Provider::Claude);
-            vec![prov.new_cmd().to_string()]
+            vec![self.active_provider.new_cmd().to_string()]
         };
 
         if let Some(msg) = self.multiplexer.open(&name, Path::new(&path), where_to, &run_cmd)? {

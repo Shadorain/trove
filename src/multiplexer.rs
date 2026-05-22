@@ -3,11 +3,17 @@ use std::path::Path;
 use std::process::Command;
 use crate::config::ZELLIJ_LAYOUT_ENV;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum MultiplexerKind {
+    Auto,
     Zellij,
     Tmux,
     None,
+}
+
+impl Default for MultiplexerKind {
+    fn default() -> Self { Self::Auto }
 }
 
 #[derive(Debug, Clone)]
@@ -17,16 +23,14 @@ pub struct Multiplexer {
 }
 
 impl Multiplexer {
-    pub fn from_config(kind_str: &str, layout: String) -> Self {
-        let kind = match kind_str {
-            "zellij" => MultiplexerKind::Zellij,
-            "tmux"   => MultiplexerKind::Tmux,
-            "none"   => MultiplexerKind::None,
-            _ => {
+    pub fn from_config(kind: MultiplexerKind, layout: String) -> Self {
+        let kind = match kind {
+            MultiplexerKind::Auto => {
                 if env::var("ZELLIJ").is_ok() { MultiplexerKind::Zellij }
                 else if env::var("TMUX").is_ok() { MultiplexerKind::Tmux }
                 else { MultiplexerKind::None }
             }
+            other => other,
         };
         let layout = if layout.is_empty() { ZELLIJ_LAYOUT_ENV.clone() } else { layout };
         Self { kind, layout }
@@ -36,7 +40,7 @@ impl Multiplexer {
         match self.kind {
             MultiplexerKind::Zellij => env::var("ZELLIJ").is_ok(),
             MultiplexerKind::Tmux   => env::var("TMUX").is_ok(),
-            MultiplexerKind::None   => false,
+            MultiplexerKind::None | MultiplexerKind::Auto => false,
         }
     }
 
@@ -52,14 +56,14 @@ impl Multiplexer {
             let msg = match self.kind {
                 MultiplexerKind::Zellij => "Not in Zellij",
                 MultiplexerKind::Tmux   => "Not in Tmux",
-                MultiplexerKind::None   => "No multiplexer configured",
+                MultiplexerKind::None | MultiplexerKind::Auto => "No multiplexer configured",
             };
             return Ok(Some(msg.to_string()));
         }
         match self.kind {
             MultiplexerKind::Zellij => self.open_zellij(project_name, project_path, where_to, run_cmd),
             MultiplexerKind::Tmux   => self.open_tmux(project_name, project_path, where_to, run_cmd),
-            MultiplexerKind::None   => Ok(Some("No multiplexer configured".into())),
+            MultiplexerKind::None | MultiplexerKind::Auto => Ok(Some("No multiplexer configured".into())),
         }
     }
 
