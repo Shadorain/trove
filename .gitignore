@@ -11,3 +11,4 @@ docs/demo.webm
 # Added by cargo
 
 /target
+/trove.py.bak
